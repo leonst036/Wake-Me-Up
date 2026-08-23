@@ -1,0 +1,37 @@
+# Built application and intermediate build files
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+**/build/
+build/
+.kotlin/
+
+# Gradle files
+.gradle/
+buildOutputCleanup/
+
+# Android Studio and IntelliJ IDEA
+*.iml
+.idea/
+
+# Local configuration and environment
+local.properties
+.externalNativeBuild/
+.cxx/
+captures/
+
+# Keystores and signing keys
+*.jks
+*.keystore
+*.key
+*.p12
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Log and temporary files
+*.log
+.artifacts/
