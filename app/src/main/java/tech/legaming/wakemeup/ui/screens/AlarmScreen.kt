@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.tooling.preview.Preview
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.tasks.await
-import tech.legaming.wakemeup.ui.theme.WakeMeUpTheme
+import tech.legaming.wakemeup.ui.theme.*
 import java.time.Duration
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
