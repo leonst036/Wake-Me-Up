@@ -1,23 +1,58 @@
 package tech.legaming.wakemeup.ui.screens
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.tooling.preview.Preview
+import com.google.android.gms.wearable.Wearable
+import kotlinx.coroutines.tasks.await
 import tech.legaming.wakemeup.ui.theme.WakeMeUpTheme
+import java.time.Duration
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlarmScreen() {
+    val context = LocalContext.current
+    var connectedDevices by remember { mutableStateOf<List<String>>(emptyList()) }
+    
+    var earliestTime by remember { mutableStateOf(LocalTime.of(7, 0)) }
+    var latestTime by remember { mutableStateOf(LocalTime.of(8, 30)) }
+    var showTimePicker by remember { mutableStateOf(false) }
+    var editingEarliest by remember { mutableStateOf(true) }
+
+    val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
+
+    val suggestedTime by remember {
+        derivedStateOf {
+            val between = Duration.between(earliestTime, latestTime)
+            val windowSize = if (between.isNegative) between.plus(Duration.ofDays(1)) else between
+            earliestTime.plus(windowSize.dividedBy(2))
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        try {
+            val nodes = Wearable.getNodeClient(context).connectedNodes.await()
+            connectedDevices = nodes.map { it.displayName }
+        } catch (e: Exception) {
+            // Log or handle error
+        }
+    }
+
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -48,7 +83,7 @@ fun AlarmScreen() {
                         style = MaterialTheme.typography.labelLarge
                     )
                     Text(
-                        "07:30",
+                        suggestedTime.format(timeFormatter),
                         style = MaterialTheme.typography.displayLarge,
                         fontWeight = FontWeight.Black,
                         color = MaterialTheme.colorScheme.primary
@@ -71,19 +106,75 @@ fun AlarmScreen() {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TimeBox("07:00", "Earliest")
+                    TimeBox(
+                        time = earliestTime.format(timeFormatter),
+                        label = "Earliest",
+                        onClick = {
+                            editingEarliest = true
+                            showTimePicker = true
+                        }
+                    )
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null
                     )
-                    TimeBox("08:30", "Latest")
+                    TimeBox(
+                        time = latestTime.format(timeFormatter),
+                        label = "Latest",
+                        onClick = {
+                            editingEarliest = false
+                            showTimePicker = true
+                        }
+                    )
                 }
             }
 
+            if (showTimePicker) {
+                TimeInputDialog(
+                    initialTime = if (editingEarliest) earliestTime else latestTime,
+                    onConfirm = { selectedTime ->
+                        if (editingEarliest) earliestTime = selectedTime else latestTime = selectedTime
+                        showTimePicker = false
+                    },
+                    onDismiss = { showTimePicker = false }
+                )
+            }
+
             SleepCycleDisplay(
-                totalCycles = 6,
+                totalCycles = 10,
                 recommendedCycle = 5
             )
+
+            if (connectedDevices.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Connected Devices", style = MaterialTheme.typography.titleMedium)
+                    connectedDevices.forEach { deviceName ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Default.Watch, contentDescription = null)
+                                Text(deviceName, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    "No watch connected",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+            }
 
             Spacer(modifier = Modifier.weight(1f))
 
@@ -111,7 +202,9 @@ fun SleepCycleDisplay(
     ) {
         Text("Sleep Cycles", style = MaterialTheme.typography.titleMedium)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             for (i in 1..totalCycles) {
@@ -142,8 +235,9 @@ fun SleepCycleDisplay(
 }
 
 @Composable
-fun TimeBox(time: String, label: String) {
+fun TimeBox(time: String, label: String, onClick: () -> Unit) {
     Surface(
+        onClick = onClick,
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(12.dp)
     ) {
@@ -155,6 +249,46 @@ fun TimeBox(time: String, label: String) {
             Text(label, style = MaterialTheme.typography.labelSmall)
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimeInputDialog(
+    initialTime: LocalTime,
+    onConfirm: (LocalTime) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val timePickerState = rememberTimePickerState(
+        initialHour = initialTime.hour,
+        initialMinute = initialTime.minute,
+        is24Hour = true
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                onConfirm(LocalTime.of(timePickerState.hour, timePickerState.minute))
+            }) {
+                Text("OK")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "Enter time",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(bottom = 16.dp)
+                )
+                TimeInput(state = timePickerState)
+            }
+        }
+    )
 }
 
 @Preview(showBackground = true)
