@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,6 +29,7 @@ import java.time.format.DateTimeFormatter
 fun AlarmScreen() {
     val context = LocalContext.current
     var connectedDevices by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selectedDevice by remember { mutableStateOf<String?>(null) }
     
     var earliestTime by remember { mutableStateOf(LocalTime.of(7, 0)) }
     var latestTime by remember { mutableStateOf(LocalTime.of(8, 30)) }
@@ -48,6 +50,9 @@ fun AlarmScreen() {
         try {
             val nodes = Wearable.getNodeClient(context).connectedNodes.await()
             connectedDevices = nodes.map { it.displayName }
+            if (selectedDevice == null && connectedDevices.isNotEmpty()) {
+                selectedDevice = connectedDevices.first()
+            }
         } catch (e: Exception) {
             // Log or handle error
         }
@@ -152,8 +157,10 @@ fun AlarmScreen() {
                 ) {
                     Text("Connected Devices", style = MaterialTheme.typography.titleMedium)
                     connectedDevices.forEach { deviceName ->
+                        val isSelected = deviceName == selectedDevice
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            onClick = { selectedDevice = deviceName },
+                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -162,8 +169,24 @@ fun AlarmScreen() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Icon(Icons.Default.Watch, contentDescription = null)
-                                Text(deviceName, style = MaterialTheme.typography.bodyMedium)
+                                Icon(
+                                    Icons.Default.Watch,
+                                    contentDescription = null,
+                                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    deviceName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (isSelected) {
+                                    Spacer(Modifier.weight(1f))
+                                    Icon(
+                                        Icons.Default.Check,
+                                        contentDescription = "Selected",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
                     }
