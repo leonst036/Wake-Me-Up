@@ -3,6 +3,7 @@ package tech.legaming.wakemeup.ui.screens
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -16,12 +17,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.tasks.await
+import tech.legaming.wakemeup.AlarmReceiver
+import tech.legaming.wakemeup.AlarmUtils
+import tech.legaming.wakemeup.SleepTrackingService
 import tech.legaming.wakemeup.ui.theme.*
 import java.time.Duration
 import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,9 +48,40 @@ fun AlarmScreen(
     
     val alarmSounds = remember { ListAlarmSounds() }
     var selectedSound by remember { mutableIntStateOf(alarmSounds.firstOrNull() ?: 0) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val activityRecognitionGranted = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            permissions[Manifest.permission.ACTIVITY_RECOGNITION] ?: false
+        } else {
+            true // Prior to Q, this was granted at install time or not needed
+        }
+        
+        val postNotificationsGranted = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            permissions[Manifest.permission.POST_NOTIFICATIONS] ?: false
+        } else {
+            true
+        }
+        
+        if (activityRecognitionGranted && postNotificationsGranted) {
+            // Permissions granted
+        }
+    }
+
+    var selectedCycles by remember { mutableIntStateOf(5) }
     
     var earliestTime by remember { mutableStateOf(LocalTime.of(7, 0)) }
     var latestTime by remember { mutableStateOf(LocalTime.of(8, 30)) }
+
+    LaunchedEffect(selectedCycles) {
+        val now = LocalTime.now()
+        // Estimate 15 minutes to fall asleep
+        val sleepOnset = now.plusMinutes(15)
+        earliestTime = sleepOnset.plusMinutes((selectedCycles * 90 - 15).toLong())
+        latestTime = sleepOnset.plusMinutes((selectedCycles * 90 + 15).toLong())
+    }
+
     var showTimePicker by remember { mutableStateOf(false) }
     var editingEarliest by remember { mutableStateOf(true) }
 
@@ -67,12 +112,58 @@ fun AlarmScreen(
             CenterAlignedTopAppBar(
                 title = { Text("Wake Me Up") }
             )
+        },
+        bottomBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+            ) {
+                Button(
+                    onClick = {
+                        val permissions = mutableListOf<String>()
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                            permissions.add(Manifest.permission.ACTIVITY_RECOGNITION)
+                        }
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        
+                        if (permissions.isNotEmpty()) {
+                            permissionLauncher.launch(permissions.toTypedArray())
+                        }
+
+                        // Save cycles for the background service
+                        context.getSharedPreferences("alarm_prefs", Context.MODE_PRIVATE)
+                            .edit()
+                            .putInt("selected_cycles", selectedCycles)
+                            .putInt("selected_sound", selectedSound)
+                            .apply()
+
+                        // Initial schedule
+                        AlarmUtils.scheduleAlarm(context, latestTime, selectedSound)
+
+                        // Start background tracking service
+                        val serviceIntent = Intent(context, SleepTrackingService::class.java)
+                        context.startForegroundService(serviceIntent)
+                        
+                        onStartTracking(selectedSound)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text("Start Sleep Tracking", style = MaterialTheme.typography.titleMedium)
+                }
+            }
         }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(32.dp)
@@ -151,7 +242,8 @@ fun AlarmScreen(
 
             SleepCycleDisplay(
                 totalCycles = 10,
-                recommendedCycle = 5
+                selectedCycle = selectedCycles,
+                onCycleSelected = { selectedCycles = it }
             )
 
             Column(
@@ -243,15 +335,7 @@ fun AlarmScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.weight(1f))
-
-            Button(
-                onClick = { onStartTracking(selectedSound) },
-                modifier = Modifier.fillMaxWidth().height(64.dp),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text("Start Sleep Tracking", style = MaterialTheme.typography.titleMedium)
-            }
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
@@ -259,7 +343,8 @@ fun AlarmScreen(
 @Composable
 fun SleepCycleDisplay(
     totalCycles: Int,
-    recommendedCycle: Int,
+    selectedCycle: Int,
+    onCycleSelected: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -275,9 +360,10 @@ fun SleepCycleDisplay(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             for (i in 1..totalCycles) {
-                val isRecommended = i == recommendedCycle
+                val isSelected = i == selectedCycle
                 Surface(
-                    color = if (isRecommended) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                    onClick = { onCycleSelected(i) },
+                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.size(width = 44.dp, height = 56.dp)
                 ) {
@@ -286,14 +372,14 @@ fun SleepCycleDisplay(
                             text = i.toString(),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = if (isRecommended) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
         }
         Text(
-            "Recommended: $recommendedCycle cycles for optimal rest",
+            "Selected: $selectedCycle cycles (${selectedCycle * 90} mins)",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.Medium

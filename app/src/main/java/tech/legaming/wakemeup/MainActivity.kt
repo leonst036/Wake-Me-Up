@@ -25,7 +25,8 @@ class MainActivity : ComponentActivity() {
                 NavHost(navController = navController, startDestination = "alarm_screen") {
                     composable("alarm_screen") {
                         AlarmScreen(onStartTracking = { soundId ->
-                            navController.navigate("active_alarm?soundId=$soundId")
+                            // Tracking started, we don't navigate to the alarm screen yet.
+                            // The service and notification provide feedback.
                         })
                     }
                     composable(
