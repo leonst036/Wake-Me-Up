@@ -26,6 +26,8 @@ import java.time.format.DateTimeFormatter
 
 @Composable
 fun ActiveAlarmScreen(
+    alarmId: String? = null,
+    label: String? = null,
     onSnooze: () -> Unit = {},
     onDismiss: () -> Unit = {}
 ) {
@@ -81,7 +83,7 @@ fun ActiveAlarmScreen(
                 modifier = Modifier.padding(top = 48.dp)
             ) {
                 Text(
-                    text = "Good Morning",
+                    text = label ?: "Good Morning",
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -91,7 +93,7 @@ fun ActiveAlarmScreen(
                     shape = CircleShape
                 ) {
                     Text(
-                        text = "X Sleep Cycles completed",
+                        text = if (alarmId != null) "Alarm ID: $alarmId" else "X Sleep Cycles completed",
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         color = MaterialTheme.colorScheme.onSecondaryContainer
