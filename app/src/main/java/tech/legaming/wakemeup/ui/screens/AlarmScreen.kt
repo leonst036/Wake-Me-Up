@@ -30,6 +30,9 @@ fun AlarmScreen() {
     var connectedDevices by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedDevice by remember { mutableStateOf<String?>(null) }
     
+    val alarmSounds = remember { ListAlarmSounds() }
+    var selectedSound by remember { mutableIntStateOf(alarmSounds.firstOrNull() ?: 0) }
+    
     var earliestTime by remember { mutableStateOf(LocalTime.of(7, 0)) }
     var latestTime by remember { mutableStateOf(LocalTime.of(8, 30)) }
     var showTimePicker by remember { mutableStateOf(false) }
@@ -148,6 +151,46 @@ fun AlarmScreen() {
                 totalCycles = 10,
                 recommendedCycle = 5
             )
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Alarm Sound", style = MaterialTheme.typography.titleMedium)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    alarmSounds.forEach { soundId ->
+                        val soundName = remember(soundId) {
+                            try {
+                                context.resources.getResourceEntryName(soundId)
+                                    .replace("alarm_", "Sound ")
+                                    .replaceFirstChar { it.uppercase() }
+                            } catch (e: Exception) {
+                                "Unknown Sound"
+                            }
+                        }
+                        
+                        FilterChip(
+                            selected = selectedSound == soundId,
+                            onClick = { selectedSound = soundId },
+                            label = { Text(soundName) },
+                            leadingIcon = if (selectedSound == soundId) {
+                                {
+                                    Icon(
+                                        Icons.Default.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(FilterChipDefaults.IconSize)
+                                    )
+                                }
+                            } else null
+                        )
+                    }
+                }
+            }
 
             if (connectedDevices.isNotEmpty()) {
                 Column(
@@ -311,6 +354,12 @@ fun TimeInputDialog(
             }
         }
     )
+}
+
+fun ListAlarmSounds(): List<Int> {
+    return tech.legaming.wakemeup.R.raw::class.java.fields
+        .filter { it.name.startsWith("alarm_") }
+        .map { it.getInt(null) }
 }
 
 @Preview(showBackground = true)
