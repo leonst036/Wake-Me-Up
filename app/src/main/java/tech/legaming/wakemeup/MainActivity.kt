@@ -24,10 +24,12 @@ class MainActivity : ComponentActivity() {
                 val navController = rememberNavController()
                 NavHost(navController = navController, startDestination = "alarm_screen") {
                     composable("alarm_screen") {
-                        AlarmScreen()
+                        AlarmScreen(onStartTracking = { soundId ->
+                            navController.navigate("active_alarm?soundId=$soundId")
+                        })
                     }
                     composable(
-                        route = "active_alarm?alarmId={alarmId}&label={label}",
+                        route = "active_alarm?alarmId={alarmId}&label={label}&soundId={soundId}",
                         arguments = listOf(
                             navArgument("alarmId") { 
                                 type = NavType.StringType
@@ -36,17 +38,25 @@ class MainActivity : ComponentActivity() {
                             navArgument("label") { 
                                 type = NavType.StringType
                                 nullable = true
+                            },
+                            navArgument("soundId") { 
+                                type = NavType.IntType
+                                defaultValue = -1
                             }
                         ),
                         deepLinks = listOf(
-                            navDeepLink { uriPattern = "wakemeup://active_alarm?alarmId={alarmId}&label={label}" }
+                            navDeepLink { uriPattern = "wakemeup://active_alarm?alarmId={alarmId}&label={label}&soundId={soundId}" }
                         )
                     ) { backStackEntry ->
                         val alarmId = backStackEntry.arguments?.getString("alarmId")
                         val label = backStackEntry.arguments?.getString("label")
+                        val soundIdArg = backStackEntry.arguments?.getInt("soundId") ?: -1
+                        val soundId = if (soundIdArg != -1) soundIdArg else null
+                        
                         ActiveAlarmScreen(
                             alarmId = alarmId,
                             label = label,
+                            soundId = soundId,
                             onDismiss = { navController.popBackStack() }
                         )
                     }

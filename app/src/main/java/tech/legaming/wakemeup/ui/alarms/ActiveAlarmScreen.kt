@@ -28,17 +28,19 @@ import java.time.format.DateTimeFormatter
 fun ActiveAlarmScreen(
     alarmId: String? = null,
     label: String? = null,
+    soundId: Int? = null,
     onSnooze: () -> Unit = {},
     onDismiss: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val mediaPlayer = remember {
+    val mediaPlayer = remember(soundId) {
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         
-        MediaPlayer.create(context, R.raw.alarm_1, audioAttributes, 0)?.apply {
+        val resId = soundId ?: R.raw.alarm_1
+        MediaPlayer.create(context, resId, audioAttributes, 0)?.apply {
             isLooping = true
         }
     }

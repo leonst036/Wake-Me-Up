@@ -25,7 +25,9 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AlarmScreen() {
+fun AlarmScreen(
+    onStartTracking: (Int) -> Unit = {}
+) {
     val context = LocalContext.current
     var connectedDevices by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedDevice by remember { mutableStateOf<String?>(null) }
@@ -244,7 +246,7 @@ fun AlarmScreen() {
             Spacer(modifier = Modifier.weight(1f))
 
             Button(
-                onClick = { },
+                onClick = { onStartTracking(selectedSound) },
                 modifier = Modifier.fillMaxWidth().height(64.dp),
                 shape = RoundedCornerShape(16.dp)
             ) {
