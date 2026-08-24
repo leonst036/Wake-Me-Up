@@ -1,5 +1,7 @@
 package tech.legaming.wakemeup.ui.alarms
 
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -13,9 +15,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import tech.legaming.wakemeup.R
 import tech.legaming.wakemeup.ui.theme.*
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -25,6 +29,27 @@ fun ActiveAlarmScreen(
     onSnooze: () -> Unit = {},
     onDismiss: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val mediaPlayer = remember {
+        MediaPlayer.create(context, R.raw.alarm_1)?.apply {
+            isLooping = true
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+        }
+    }
+
+    DisposableEffect(Unit) {
+        mediaPlayer?.start()
+        onDispose {
+            mediaPlayer?.stop()
+            mediaPlayer?.release()
+        }
+    }
+
     val currentTime = remember { LocalTime.now() }
     val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
 
