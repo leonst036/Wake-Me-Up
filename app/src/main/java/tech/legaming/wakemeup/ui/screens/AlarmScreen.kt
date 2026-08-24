@@ -24,6 +24,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.tasks.await
 import tech.legaming.wakemeup.AlarmReceiver
@@ -49,13 +50,18 @@ fun AlarmScreen(
     val alarmSounds = remember { ListAlarmSounds() }
     var selectedSound by remember { mutableIntStateOf(alarmSounds.firstOrNull() ?: 0) }
 
+    var selectedCycles by remember { mutableIntStateOf(5) }
+    
+    var earliestTime by remember { mutableStateOf(LocalTime.of(7, 0)) }
+    var latestTime by remember { mutableStateOf(LocalTime.of(8, 30)) }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
         val activityRecognitionGranted = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             permissions[Manifest.permission.ACTIVITY_RECOGNITION] ?: false
         } else {
-            true // Prior to Q, this was granted at install time or not needed
+            true
         }
         
         val postNotificationsGranted = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
@@ -65,14 +71,9 @@ fun AlarmScreen(
         }
         
         if (activityRecognitionGranted && postNotificationsGranted) {
-            // Permissions granted
+            startTracking(context, selectedCycles, latestTime, selectedSound, onStartTracking)
         }
     }
-
-    var selectedCycles by remember { mutableIntStateOf(5) }
-    
-    var earliestTime by remember { mutableStateOf(LocalTime.of(7, 0)) }
-    var latestTime by remember { mutableStateOf(LocalTime.of(8, 30)) }
 
     LaunchedEffect(selectedCycles) {
         val now = LocalTime.now()
@@ -121,33 +122,30 @@ fun AlarmScreen(
             ) {
                 Button(
                     onClick = {
-                        val permissions = mutableListOf<String>()
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                            permissions.add(Manifest.permission.ACTIVITY_RECOGNITION)
-                        }
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                        
-                        if (permissions.isNotEmpty()) {
-                            permissionLauncher.launch(permissions.toTypedArray())
-                        }
+                        if (connectedDevices.isNotEmpty()) {
+                            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+                                val intent = Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                                context.startActivity(intent)
+                                return@Button
+                            }
 
-                        // Save cycles for the background service
-                        context.getSharedPreferences("alarm_prefs", Context.MODE_PRIVATE)
-                            .edit()
-                            .putInt("selected_cycles", selectedCycles)
-                            .putInt("selected_sound", selectedSound)
-                            .apply()
+                            val permissions = mutableListOf<String>()
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                                permissions.add(Manifest.permission.ACTIVITY_RECOGNITION)
+                            }
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+                            }
 
-                        // Initial schedule
-                        AlarmUtils.scheduleAlarm(context, latestTime, selectedSound)
-
-                        // Start background tracking service
-                        val serviceIntent = Intent(context, SleepTrackingService::class.java)
-                        context.startForegroundService(serviceIntent)
-                        
-                        onStartTracking(selectedSound)
+                            if (permissions.isNotEmpty()) {
+                                permissionLauncher.launch(permissions.toTypedArray())
+                            } else {
+                                startTracking(context, selectedCycles, latestTime, selectedSound, onStartTracking)
+                            }
+                        } else {
+                            Toast.makeText(context, "No smartwatch connected. Please connect one first.", Toast.LENGTH_SHORT).show()
+                        }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -338,6 +336,30 @@ fun AlarmScreen(
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
+}
+
+private fun startTracking(
+    context: Context,
+    selectedCycles: Int,
+    latestTime: LocalTime,
+    selectedSound: Int,
+    onStartTracking: (Int) -> Unit
+) {
+    // Save cycles for the background service
+    context.getSharedPreferences("alarm_prefs", Context.MODE_PRIVATE)
+        .edit()
+        .putInt("selected_cycles", selectedCycles)
+        .putInt("selected_sound", selectedSound)
+        .apply()
+
+    // Initial schedule
+    AlarmUtils.scheduleAlarm(context, latestTime, selectedSound)
+
+    // Start background tracking service
+    val serviceIntent = Intent(context, SleepTrackingService::class.java)
+    context.startForegroundService(serviceIntent)
+
+    onStartTracking(selectedSound)
 }
 
 @Composable
