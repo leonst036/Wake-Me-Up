@@ -33,14 +33,13 @@ fun ActiveAlarmScreen(
 ) {
     val context = LocalContext.current
     val mediaPlayer = remember {
-        MediaPlayer.create(context, R.raw.alarm_1)?.apply {
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        
+        MediaPlayer.create(context, R.raw.alarm_1, audioAttributes, 0)?.apply {
             isLooping = true
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
         }
     }
 
